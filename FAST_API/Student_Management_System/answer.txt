@@ -1,0 +1,35 @@
+1. What is CRUD in FastAPI? 
+-- CRUD stands for Create,Read,Update,Delete  they are basic operations used to manage data
+    -C is used to add new data (POST)
+    -R is used to Get or display the data (GET) 
+    -U is used modify the data (PUT)
+    -D is used to remove the data (DELETE)
+
+2. Why do we use the POST method for inserting data? 
+---POST is used to create new data or used to send new data to the server and create a new record
+
+3. Difference between PUT and PATCH 
+---The  difference between PUT and PATCH
+      PUT - is used to change the students name and age
+          - Updates the complete resource
+      PATCH - is used to change only the students ages
+            - Updates only specific fields
+4. What is the path parameter?
+---A path parameter is a value written inside the URL
+    ex: http://127.0.0.1/students/101
+        here 101 is a path parameter
+5. What is the request body in FastAPI? 
+---A Request body is the data sent from the client to the server
+   ex:student name,age,marks are sent in the request body
+6. Why do we use Pydantic models? 
+--- We use Pydantic models to validate the input data and check whether the data types are correct
+    ex:name should be a string and age should be an integer
+7. What status code is returned for successful deletion?
+---The status code is 204,which means No content.
+    It indicates that the data was successfully deleted without returning a response body
+8. How can we check whether a student exists before updating?
+---We use if condition to check whether the student ID exists in the dictionary.If it exists we update the  details. otherwise,we display student Not Found
+9. What happens if duplicate IDs are inserted? 
+---If we insert the same ID twice in a python dicitionary,the new value replaces the old value.So,we should check the ID before inserting
+10. How does FastAPI automatically generate Swagger UI?
+---FastAPI automatically generates API documentation using openAPI we can access swagger UI by opening /docs in the browser where we can test GET,POST,PUT,DELETE methods
