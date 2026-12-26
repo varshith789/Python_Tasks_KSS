@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student Management</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<nav><a class="brand" href="#home">Student Management</a><a href="#home" data-tab="home">Home</a><a href="#students" data-tab="students">Students</a><a href="#departments" data-tab="departments">Departments</a><a href="#attendance" data-tab="attendance">Attendance</a><a href="#records" data-tab="records">Records</a><a href="#apis" data-tab="apis">API explorer</a></nav>
+<main>
+<section id="home"><section class="hero">
+  <h1>Student Management</h1>
+  <p>Records, departments, marks and attendance in one place.</p>
+  <a href="#students">Manage students</a><a href="#apis">Try the APIs</a>
+</section>
+<div class="stats">
+  <div class="panel"><strong id="total">–</strong>Students</div>
+  <div class="panel"><strong id="depts">–</strong>Departments</div>
+  <div class="panel"><strong id="avg">–</strong>Average marks</div>
+  <div class="panel"><strong id="top">–</strong>Scoring 75 or more</div>
+</div>
+<p id="note" role="status"></p>
+</section>
+<section id="module">
+  <h1 id="title"></h1><p id="intro"></p>
+  <form id="form" class="bar"></form>
+  <div id="inputs" class="bar"></div>
+  <div class="bar"><select id="view" aria-label="View"></select><input id="search" placeholder="Search by name or department" aria-label="Search"></div>
+  <div id="msg" role="status"></div>
+  <div class="scroll"><table id="table"></table></div>
+</section>
+<section id="apis">
+<h1>API explorer</h1>
+<p>Pick an API, change the ID, name or body if needed, then send it. These requests change real data.</p>
+<div class="bar">
+  <select id="api" aria-label="API"></select>
+  <input id="path" aria-label="Path">
+  <button id="send">Send request</button>
+</div>
+<textarea id="body" rows="5" aria-label="JSON body"></textarea>
+<p id="status" role="status"></p>
+<pre id="out">The response appears here.</pre>
+</section>
+</main>
+<script>
+const API = 'http://localhost:8000';
+const $ = id => document.getElementById(id);
+let editing = null, PAGE = null;
+
+function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'bad' : ''; }
+
+async function call(path, method = 'GET', body) {
+  try {
+    const res = await fetch(API + path, { method, body: body && JSON.stringify(body),
+      headers: body ? { 'Content-Type': 'application/json' } : {} });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Please check the values you entered');
+    return data;
+  } catch (e) {
+    say(e instanceof TypeError ? 'Cannot reach the API. Is server.py running on port 8000?' : e.message, true);
+  }
+}
+
+function element(tag, text, parent) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+function field([key, label, type], parent) {
+  const isList = Array.isArray(type);
+  const input = element(isList ? 'select' : 'input', '', parent);
+  if (isList) type.forEach(v => element('option', v, input));
+  else { input.type = type; input.placeholder = label; input.required = true; if (type === 'number') input.min = 0; input.step = 'any'; }
+  input.id = key;
+  input.setAttribute('aria-label', label);
+  return input;
+}
+
+function values(fields) {
+  return Object.fromEntries(fields.map(([k, , t]) => [k, t === 'number' ? Number($(k).value) : $(k).value.trim()]));
+}
+
+async function load() {
+  const term = $('search') ? $('search').value.trim() : '';
+  const result = await call(term ? PAGE.search + encodeURIComponent(term) : $('view').value);
+  if (!result) return;
+  const table = $('table');
+  table.innerHTML = '';
+  if (!result.data.length) { element('td', 'Nothing to show yet.', element('tr', '', table)); return; }
+  const columns = Object.keys(result.data[0]);
+  const head = element('tr', '', table);
+  columns.forEach(c => element('th', c.replace('_', ' '), head));
+  element('th', '', head);
+  result.data.forEach(item => {
+    const tr = element('tr', '', table);
+    columns.forEach(c => element('td', typeof item[c] === 'boolean' ? (item[c] ? 'Yes' : 'No') : item[c], tr));
+    const cell = element('td', '', tr);
+    (PAGE.actions || []).forEach(([label, path, body]) => {
+      element('button', label, cell).onclick = async () => {
+        let data = body;
+        if (body === 'inputs') data = values(PAGE.inputs);
+        const done = await call(path + item.id, 'POST', data);
+        if (done) { say(done.message); load(); }
+      };
+    });
+    if (PAGE.form) {
+      element('button', 'Edit', cell).onclick = () => {
+        editing = item.id;
+        PAGE.form.forEach(([k]) => $(k).value = item[k]);
+        $('save').textContent = 'Save changes';
+        window.scrollTo(0, 0);
+      };
+      element('button', 'Delete', cell).onclick = async () => {
+        if (!confirm('Delete this record?')) return;
+        const done = await call(PAGE.crud + '/' + item.id, 'DELETE');
+        if (done) { say(done.message); load(); }
+      };
+    }
+  });
+}
+
+
+const PAGES = {"students": {"form": [["name", "Name", "text"], ["department", "Department", "text"], ["marks", "Marks (0-100)", "number"]], "crud": "/students", "views": [["All students", "/students"], ["Top students (75+)", "/top-students"]], "search": "/search-student/", "title": "Students", "intro": "Add, edit, delete and search students."}, "departments": {"views": [["All students", "/students"]], "search": "/students/department/", "title": "Departments", "intro": "Type a department name to see its students."}, "attendance": {"inputs": [["status", "Status", ["Present", "Absent"]]], "views": [["Students", "/students"]], "actions": [["Mark", "/attendance/", "inputs"]], "title": "Attendance", "intro": "Choose a status, then mark a student."}, "records": {"views": [["All records", "/attendance"]], "title": "Attendance records", "intro": "Every attendance entry."}};
+
+function loadStats() {
+
+fetch('http://localhost:8000/students').then(r => r.json()).then(({data}) => {
+  document.getElementById('note').textContent = '';
+  const set = (id, v) => document.getElementById(id).textContent = v;
+  set('total', data.length);
+  set('depts', new Set(data.map(s => s.department.toLowerCase())).size);
+  set('avg', data.length ? (data.reduce((t, s) => t + s.marks, 0) / data.length).toFixed(1) : 0);
+  set('top', data.filter(s => s.marks >= 75).length);
+}).catch(() => document.getElementById('note').textContent = 'Start the API (port 8000) to see live numbers.');
+}
+
+function show() {
+  const tab = location.hash.slice(1) || 'home';
+  const name = tab === 'home' || tab === 'apis' || PAGES[tab] ? tab : 'home';
+  $('home').hidden = name !== 'home';
+  $('apis').hidden = name !== 'apis';
+  $('module').hidden = !PAGES[name];
+  document.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === name));
+  if (name === 'home') loadStats();
+  PAGE = PAGES[name] || null;
+  if (!PAGE) return;
+  editing = null;
+  $('title').textContent = PAGE.title;
+  $('intro').textContent = PAGE.intro;
+  ['form', 'inputs', 'view', 'table'].forEach(id => $(id).innerHTML = '');
+  say('');
+  (PAGE.inputs || []).forEach(f => field(f, $('inputs')));
+  if (PAGE.form) {
+    PAGE.form.forEach(f => field(f, $('form')));
+    element('button', 'Add', $('form')).id = 'save';
+  }
+  PAGE.views.forEach(([label, path]) => element('option', label, $('view')).value = path);
+  $('search').value = '';
+  $('search').hidden = !PAGE.search;
+  load();
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const done = await call(PAGE.crud + (editing ? '/' + editing : ''), editing ? 'PUT' : 'POST', values(PAGE.form));
+  if (done) { say(done.message); editing = null; e.target.reset(); $('save').textContent = 'Add'; load(); }
+};
+$('view').onchange = () => { $('search').value = ''; load(); };
+$('search').oninput = load;
+window.onhashchange = show;
+show();
+
+(() => { 
+const student = {name: "Asha", department: "CSE", marks: 88};
+const apis = [
+  ["POST", "/students", student], ["GET", "/students"], ["GET", "/students/1"],
+  ["PUT", "/students/1", student], ["DELETE", "/students/1"],
+  ["GET", "/students/department/CSE"], ["POST", "/attendance/1", {status: "Present"}],
+  ["GET", "/attendance"], ["GET", "/top-students"], ["GET", "/search-student/Asha"]];
+
+apis.forEach(([m, p], i) => $('api').add(new Option(m + ' ' + p, i)));
+function pick() {
+  const [, path, body] = apis[$('api').value];
+  $('path').value = path;
+  $('body').value = body ? JSON.stringify(body, null, 2) : '';
+  $('body').hidden = !body;
+}
+$('api').onchange = pick;
+$('send').onclick = async () => {
+  const method = apis[$('api').value][0];
+  if (method === 'DELETE' && !confirm('Delete this record?')) return;
+  try {
+    const res = await fetch('http://localhost:8000' + $('path').value, {method,
+      body: $('body').hidden ? undefined : $('body').value,
+      headers: {'Content-Type': 'application/json'}});
+    $('status').textContent = 'Status: ' + res.status;
+    $('out').textContent = JSON.stringify(await res.json(), null, 2);
+  } catch (e) {
+    $('status').textContent = 'Could not reach the API. Is it running on port 8000?';
+  }
+};
+pick();
+ })();
+</script>
+</body>
+</html>
